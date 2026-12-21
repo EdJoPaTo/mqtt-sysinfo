@@ -1,12 +1,13 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use chrono::TimeZone as _;
 use clap::Parser as _;
 use rumqttc::{AsyncClient, QoS};
 use sysinfo::{
     Components, CpuRefreshKind, MemoryRefreshKind, Motherboard, Product, RefreshKind, System,
 };
+use time::format_description::well_known::Rfc3339;
+use time::{OffsetDateTime, UtcOffset};
 
 mod cli;
 mod mqtt;
@@ -93,9 +94,11 @@ async fn on_start(client: &AsyncClient) -> Result<(), rumqttc::ClientError> {
     let boot_time = System::boot_time()
         .ok()
         .and_then(|boot_time| boot_time.try_into().ok())
-        .and_then(|secs| chrono::Local.timestamp_opt(secs, 0).single());
+        .and_then(|secs| OffsetDateTime::from_unix_timestamp(secs).ok())
+        .and_then(|dt| Some(dt.to_offset(UtcOffset::local_offset_at(dt).ok()?)))
+        .and_then(|dt| dt.format(&Rfc3339).ok());
     if let Some(boot_time) = boot_time {
-        p(client, "boot-time", boot_time.to_rfc3339()).await?;
+        p(client, "boot-time", boot_time).await?;
     }
 
     p(client, "os/distribution", System::distribution_id()).await?;
